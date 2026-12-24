@@ -4065,10 +4065,20 @@ namespace NFG {
 		if (E > 0) { den.leftShift((uint32_t)E); if (den > num) { E--; den >>= 1; } }
 		else if (E <= 0) { num.leftShift((uint32_t)(-E)); if (den > num) { E--; num.leftShift(1); } }
 
-		if (E > 1023) return INFINITY;
-		else if (E < -1022) return -INFINITY;
-
 		uint64_t signbit = sign < 0 ? ((uint64_t)1) << 63 : 0;
+
+		// Out of range: keep the sign, as bigfloat::get_d() already does.
+		if (E > 1023) return sign < 0 ? -INFINITY : INFINITY;
+		if (E < -1074) return sign < 0 ? -0.0 : 0.0;
+
+		// Below the smallest normal the result is subnormal: the exponent field
+		// is zero and the significand keeps its leading bit, shifted right.
+		uint32_t subshift = 0;
+		if (E < -1022) {
+			subshift = (uint32_t)(-1022 - E);
+			E = -1022;
+		}
+
 		uint64_t exponent = ((uint64_t)(1023 + E)) << 52;
 		uint64_t mantissa = 0;
 
@@ -4080,9 +4090,15 @@ namespace NFG {
 			}
 			num <<= 1;
 		}
-		mantissa &= (~(((uint64_t)1) << 52));
-		mantissa |= exponent;
-		mantissa |= signbit;
+		if (subshift) {
+			mantissa >>= subshift;  // truncates towards zero, as the loop does
+			mantissa |= signbit;    // the exponent field stays zero
+		}
+		else {
+			mantissa &= (~(((uint64_t)1) << 52));
+			mantissa |= exponent;
+			mantissa |= signbit;
+		}
 
 		void* ptr = &mantissa;
 
