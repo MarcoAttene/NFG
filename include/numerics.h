@@ -3700,10 +3700,12 @@ namespace NFG {
 
 		if (sign) {
 			uint64_t dn = *((uint64_t*)(&d));
-			const uint64_t m = (dn & 0x000fffffffffffff) + 0x0010000000000000;
-			mantissa.push_back(m);
+			uint64_t m = dn & 0x000fffffffffffff;
 			dn <<= 1;
 			dn >>= 53;
+			if (dn) m += 0x0010000000000000; // Normal: implicit leading 1
+			else dn = 1; // Subnormal: no leading 1, exponent of the smallest normal
+			mantissa.push_back(m);
 			exponent = ((int32_t)dn) - 1075; // Exp
 
 			pack();
